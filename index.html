@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Habit Tracker</title>
 <style>
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 /* Layout: one narrow column, header ring, habit rows with a 7-day strip, sheet for add/edit. */
 :root{
   --miss:#d9483b; --miss-ink:#ffffff;
@@ -112,7 +113,7 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
 .sheet{background:var(--surface);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 20px);display:flex;flex-direction:column;gap:12px}
 .sheet h2{margin:0;font-size:18px}
 .sheet input,.sheet textarea{width:100%;font:inherit;font-size:17px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}
-.sheet textarea{min-height:140px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+.sheet textarea{min-height:140px;font-size:16px;font-family:ui-monospace,Menlo,monospace}
 .row{display:flex;gap:10px}
 .btn{flex:1;height:48px;border-radius:12px;font-weight:600;background:var(--bg);border:1px solid var(--line)}
 .sheet>.btn{flex:none}
@@ -511,6 +512,10 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
 
   if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 })();
+
+// Zoom lock: block pinch-zoom (iOS gesture events and multi-finger touches).
+['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()})});
+document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});
 </script>
 </body>
 </html>
