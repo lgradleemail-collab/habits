@@ -87,6 +87,14 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
 .dow span{text-align:center;font-size:11px;color:var(--muted);text-transform:uppercase}
 .cell{aspect-ratio:1;border-radius:10px;background:var(--bg);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;font-variant-numeric:tabular-nums;line-height:1.1;color:var(--muted)}
 .cell i{font-style:normal;font-size:10px;font-weight:700;height:11px}
+.button.cell,button.cell{font:inherit;font-size:14px;cursor:pointer;width:100%}
+button.cell:active{transform:scale(.94)}
+.dlist{display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:50vh}
+.dlist .habit{border-radius:14px}
+.dlist .hmain{padding:8px 12px 8px 10px}
+.tag{font-size:12px;font-weight:700;color:var(--muted);flex:none}
+.tag.m{color:var(--miss)}
+.tag.g{color:var(--accent)}
 .cell.blank{background:none;border:0}
 .cell.ok{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 .cell.miss{background:var(--miss);border-color:var(--miss);color:var(--miss-ink);font-weight:700}
@@ -159,6 +167,15 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
     <div class="cal-scroll" id="calScroll"></div>
     <div class="legend"><span class="g">All habits done</span><span class="r">Missed</span></div>
     <button class="btn" id="calClose">Done</button>
+  </div>
+</div>
+
+<div class="scrim" id="dayScrim">
+  <div class="sheet" role="dialog" aria-label="Day details">
+    <h2 id="dayTitle"></h2>
+    <p class="note" id="dayNote">Tap a habit to mark it done or not done for this day.</p>
+    <div class="dlist" id="dayList"></div>
+    <button class="btn" id="dayClose">Done</button>
   </div>
 </div>
 
@@ -456,11 +473,12 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
       var cls='cell '+(st==='future'?'future':st==='none'||st==='pending'?'':st)+(k===t?' today':'');
       var mark=st==='ok'?'✓':st==='miss'?'✕':'';
       var lab=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+(st==='ok'?', all habits done':st==='miss'?', missed':st==='pending'?', in progress':'');
-      html+='<div class="'+cls+'" aria-label="'+lab+'">'+i+'<i>'+mark+'</i></div>';
+      if(st==='future')html+='<div class="'+cls+'" aria-label="'+lab+'">'+i+'<i></i></div>';
+      else html+='<button type="button" class="'+cls+'" data-k="'+k+'" aria-label="'+lab+'">'+i+'<i>'+mark+'</i></button>';
     }
     return '<section><h3 class="mhead">'+first.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</h3><div class="grid">'+html+'</div></section>';
   }
-  function renderCal(){
+  function renderCal(keep){
     var now=new Date(),t=key(now),start=null;
     habits.forEach(function(h){if(h.created&&(!start||h.created<start))start=h.created});
     var s0=start?parseKey(start):now,prev=new Date(now.getFullYear(),now.getMonth()-1,1);
@@ -474,8 +492,9 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
     document.getElementById('curStreak').textContent=sk.cur;
     document.getElementById('bestStreak').textContent=sk.best;
     var sc=document.getElementById('calScroll');
+    var prevTop=sc.scrollTop;
     sc.innerHTML=html;
-    sc.scrollTop=sc.scrollHeight;
+    sc.scrollTop=keep?prevTop:sc.scrollHeight;
   }
   document.getElementById('calBtn').onclick=function(){calScrim.classList.add('open');renderCal();document.getElementById('calScroll').scrollTop=document.getElementById('calScroll').scrollHeight};
   var calSheetEl=document.getElementById('calSheet');
@@ -505,6 +524,35 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
   calScrim.addEventListener('touchend',endSwipe);
   calScrim.addEventListener('touchcancel',endSwipe);
   calScrim.addEventListener('click',function(e){if(e.target===calScrim)closeCal()});
+
+
+  // Tap a day in the calendar to see and edit which habits were done that day.
+  var dayScrim=document.getElementById('dayScrim'),dayList=document.getElementById('dayList'),dayKey=null;
+  function renderDay(){
+    var t=key(new Date()),d=parseKey(dayKey);
+    document.getElementById('dayTitle').textContent=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+    var hs=habits.filter(function(h){return h.created&&h.created<=dayKey});
+    document.getElementById('dayNote').textContent=hs.length?'Tap a habit to mark it done or not done for this day.':'No habits existed on this day.';
+    dayList.innerHTML=hs.map(function(h){
+      var on=!!h.done[dayKey];
+      var tag=on?'<span class="tag g">Done</span>':dayKey===t?'<span class="tag">Not yet</span>':'<span class="tag m">Missed</span>';
+      return '<div class="habit'+(on?' done':'')+'"><div class="hmain"><button type="button" class="check" data-id="'+h.id+'" aria-label="'+esc(h.name)+(on?', done':', not done')+'"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><div class="body"><div class="name">'+esc(h.name)+'</div></div>'+tag+'</div></div>';
+    }).join('');
+  }
+  document.getElementById('calScroll').addEventListener('click',function(e){
+    var c=e.target.closest('[data-k]');if(!c)return;
+    dayKey=c.getAttribute('data-k');renderDay();dayScrim.classList.add('open');
+  });
+  dayList.addEventListener('click',function(e){
+    var b=e.target.closest('.check');if(!b)return;
+    var h=habits.find(function(x){return x.id===b.getAttribute('data-id')});if(!h)return;
+    if(h.done[dayKey])delete h.done[dayKey];else h.done[dayKey]=1;
+    save();renderDay();render();renderCal(true);
+    if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
+  });
+  function closeDay(){dayScrim.classList.remove('open')}
+  document.getElementById('dayClose').onclick=closeDay;
+  dayScrim.addEventListener('click',function(e){if(e.target===dayScrim)closeDay()});
 
   // Refresh when the app returns to the foreground (e.g. after midnight).
   document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
