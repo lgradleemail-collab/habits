@@ -339,7 +339,9 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
   function renderCal(){
     var now=new Date(),t=key(now),start=null;
     habits.forEach(function(h){if(h.created&&(!start||h.created<start))start=h.created});
-    var s0=start?parseKey(start):now,y=s0.getFullYear(),m=s0.getMonth(),html='';
+    var s0=start?parseKey(start):now,prev=new Date(now.getFullYear(),now.getMonth()-1,1);
+    if(s0>prev)s0=prev; // always show at least last month, so there is something to scroll back to
+    var y=s0.getFullYear(),m=s0.getMonth(),html='';
     while(y<now.getFullYear()||(y===now.getFullYear()&&m<=now.getMonth())){
       html+=monthHTML(y,m,t);
       m++;if(m>11){m=0;y++}
