@@ -65,7 +65,8 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .cal-title{text-align:center}
 .cal-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;max-height:min(48vh,420px);display:flex;flex-direction:column;gap:18px;padding:2px 0}
 .mhead{margin:0 0 8px;font-size:15px;font-weight:700}
-#calSheet{max-height:94vh}
+#calSheet{max-height:94vh;touch-action:none}
+#calScroll{touch-action:pan-y}
 .stats{display:flex;gap:10px}
 .stat{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -354,8 +355,33 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     sc.scrollTop=sc.scrollHeight;
   }
   document.getElementById('calBtn').onclick=function(){calScrim.classList.add('open');renderCal();document.getElementById('calScroll').scrollTop=document.getElementById('calScroll').scrollHeight};
-  document.getElementById('calClose').onclick=function(){calScrim.classList.remove('open')};
-  calScrim.addEventListener('click',function(e){if(e.target===calScrim)calScrim.classList.remove('open')});
+  var calSheetEl=document.getElementById('calSheet');
+  function closeCal(){calScrim.classList.remove('open');calSheetEl.style.transition='';calSheetEl.style.transform=''}
+  document.getElementById('calClose').onclick=closeCal;
+  // Swipe down on the header area (anywhere but the month list) to dismiss; the sheet follows the finger.
+  var cy=null,cdy=0,ct=0;
+  calScrim.addEventListener('touchstart',function(e){
+    if(e.target.closest('#calScroll')){cy=null;return}
+    cy=e.touches[0].clientY;cdy=0;ct=Date.now();calSheetEl.style.transition='none';
+  },{passive:true});
+  calScrim.addEventListener('touchmove',function(e){
+    if(cy===null)return;
+    cdy=Math.max(0,e.touches[0].clientY-cy);
+    calSheetEl.style.transform='translateY('+cdy+'px)';
+    if(e.cancelable)e.preventDefault();
+  },{passive:false});
+  function endSwipe(){
+    if(cy===null)return;cy=null;
+    var fast=cdy/Math.max(1,Date.now()-ct)>0.5;
+    calSheetEl.style.transition='transform .22s ease';
+    if(cdy>90||(fast&&cdy>30)){
+      calSheetEl.style.transform='translateY(100%)';
+      setTimeout(closeCal,220);
+    }else calSheetEl.style.transform='';
+  }
+  calScrim.addEventListener('touchend',endSwipe);
+  calScrim.addEventListener('touchcancel',endSwipe);
+  calScrim.addEventListener('click',function(e){if(e.target===calScrim)closeCal()});
 
   // Refresh when the app returns to the foreground (e.g. after midnight).
   document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
