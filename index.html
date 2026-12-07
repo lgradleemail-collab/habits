@@ -55,9 +55,15 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .day.today{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--muted)}
 .more{width:36px;height:44px;flex:none;color:var(--muted);font-size:22px;line-height:1}
 .empty{text-align:center;color:var(--muted);padding:48px 16px;line-height:1.5}
-.fab{position:fixed;right:max(16px,calc(50% - 244px));bottom:calc(env(safe-area-inset-bottom) + 20px);height:52px;padding:0 22px;border-radius:26px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
-.foot{display:flex;justify-content:center;margin-top:28px}
-.foot button{color:var(--muted);font-size:13px;text-decoration:underline;padding:8px}
+.menu-btn{margin-left:auto;align-self:flex-start;width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.menu-btn:active{background:var(--line)}
+.menu-btn svg{width:22px;height:22px;fill:currentColor}
+.menu{position:absolute;right:0;top:48px;min-width:190px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:6px;display:none;flex-direction:column;z-index:20}
+.menu.open{display:flex}
+.menu button{height:46px;padding:0 14px;text-align:left;border-radius:10px;font-size:16px}
+.menu button:active{background:var(--bg)}
+.hwrap{position:relative;margin-left:auto;align-self:flex-start}
+.hwrap .menu-btn{margin-left:0}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
 .scrim.open{display:flex}
 .sheet{background:var(--surface);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 16px calc(env(safe-area-inset-bottom) + 20px);display:flex;flex-direction:column;gap:12px}
@@ -80,11 +86,17 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
       <b id="pct">0%</b>
     </div>
     <div class="head-text"><h1 id="title">Today</h1><p id="sub"></p></div>
+    <div class="hwrap">
+      <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+      <div class="menu" id="menu" role="menu">
+        <button role="menuitem" id="mNew">New habit</button>
+        <button role="menuitem" id="mBackup">Back up</button>
+        <button role="menuitem" id="mRestore">Restore</button>
+      </div>
+    </div>
   </header>
   <main class="list" id="list"></main>
-  <div class="foot"><button id="backupBtn">Backup and restore</button></div>
 </div>
-<button class="fab" id="addBtn">+ New habit</button>
 
 <div class="scrim" id="editScrim">
   <form class="sheet" id="editForm">
@@ -100,13 +112,13 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 
 <div class="scrim" id="backupScrim">
   <div class="sheet">
-    <h2>Backup and restore</h2>
-    <p class="note">Your habits live only on this phone. Copy this text somewhere safe (Notes works) to back up. To restore, paste a backup here and tap Restore.</p>
+    <h2 id="bTitle">Back up</h2>
+    <p class="note" id="bNote"></p>
     <textarea id="backupText" aria-label="Backup data"></textarea>
     <div class="row">
       <button class="btn" id="copyBtn">Copy</button>
-      <button class="btn" id="restoreBtn">Restore</button>
-      <button class="btn primary" id="closeBackup">Done</button>
+      <button class="btn primary" id="restoreBtn">Restore</button>
+      <button class="btn" id="closeBackup">Done</button>
     </div>
     <p class="note" id="backupMsg"></p>
   </div>
@@ -146,7 +158,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     document.getElementById('title').textContent=now.toLocaleDateString(undefined,{weekday:'long'});
     document.getElementById('sub').textContent=total?(done===total?'All done for today':done+' of '+total+' done · '+now.toLocaleDateString(undefined,{month:'short',day:'numeric'})):now.toLocaleDateString(undefined,{month:'long',day:'numeric'});
     var list=document.getElementById('list');
-    if(!total){list.innerHTML='<div class="empty">No habits yet.<br>Tap “New habit” to add your first one.</div>';return}
+    if(!total){list.innerHTML='<div class="empty">No habits yet.<br>Tap the ⋯ menu, then New habit.</div>';return}
     list.innerHTML=habits.map(function(h){
       var s=streak(h),days='';
       for(var i=6;i>=0;i--){
@@ -184,7 +196,11 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     setTimeout(function(){nameInput.focus()},50);
   }
   function closeEdit(){editScrim.classList.remove('open');nameInput.blur()}
-  document.getElementById('addBtn').onclick=function(){openEdit()};
+  var menu=document.getElementById('menu'),menuBtn=document.getElementById('menuBtn');
+  function setMenu(o){menu.classList.toggle('open',o);menuBtn.setAttribute('aria-expanded',o?'true':'false')}
+  menuBtn.onclick=function(e){e.stopPropagation();setMenu(!menu.classList.contains('open'))};
+  document.addEventListener('click',function(e){if(!menu.contains(e.target))setMenu(false)});
+  document.getElementById('mNew').onclick=function(){setMenu(false);openEdit()};
   document.getElementById('cancelBtn').onclick=closeEdit;
   editScrim.addEventListener('click',function(e){if(e.target===editScrim)closeEdit()});
   document.getElementById('editForm').addEventListener('submit',function(e){
@@ -203,7 +219,19 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
   };
 
   var bScrim=document.getElementById('backupScrim'),bText=document.getElementById('backupText'),bMsg=document.getElementById('backupMsg');
-  document.getElementById('backupBtn').onclick=function(){bText.value=JSON.stringify({habits:habits});bMsg.textContent='';bScrim.classList.add('open')};
+  var copyBtn=document.getElementById('copyBtn'),restoreBtn=document.getElementById('restoreBtn');
+  function openBackup(mode){
+    setMenu(false);bMsg.textContent='';
+    var b=mode==='backup';
+    document.getElementById('bTitle').textContent=b?'Back up':'Restore';
+    document.getElementById('bNote').textContent=b?'Your habits live only on this phone. Tap Copy and save the text somewhere safe (Notes works).':'Paste a backup you saved earlier, then tap Restore. This replaces the habits on this phone.';
+    bText.value=b?JSON.stringify({habits:habits}):'';
+    bText.readOnly=b;bText.placeholder=b?'':'Paste backup here';
+    copyBtn.hidden=!b;restoreBtn.hidden=b;
+    bScrim.classList.add('open');
+  }
+  document.getElementById('mBackup').onclick=function(){openBackup('backup')};
+  document.getElementById('mRestore').onclick=function(){openBackup('restore')};
   document.getElementById('closeBackup').onclick=function(){bScrim.classList.remove('open')};
   document.getElementById('copyBtn').onclick=function(){
     bText.select();
