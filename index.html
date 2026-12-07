@@ -62,11 +62,10 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .calfab{position:fixed;left:max(16px,calc(50% - 244px));bottom:calc(env(safe-area-inset-bottom) + 20px);width:52px;height:52px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.28);z-index:5}
 .calfab:active{transform:scale(.94)}
 .calfab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.cal-head h2{flex:1;text-align:center}
-.cal-nav{width:44px;height:44px;border-radius:50%;font-size:24px;line-height:1;display:grid;place-items:center;color:var(--ink)}
-.cal-nav:active{background:var(--bg)}
-.cal-nav[disabled]{opacity:.25}
+.cal-title{text-align:center}
+.cal-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;max-height:min(48vh,420px);display:flex;flex-direction:column;gap:18px;padding:2px 0}
+.mhead{margin:0 0 8px;font-size:15px;font-weight:700}
+#calSheet{max-height:94vh}
 .stats{display:flex;gap:10px}
 .stat{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
@@ -129,17 +128,13 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 
 <div class="scrim" id="calScrim">
   <div class="sheet" id="calSheet" role="dialog" aria-label="Calendar">
-    <div class="cal-head">
-      <button class="cal-nav" id="calPrev" aria-label="Previous month">‹</button>
-      <h2 id="calTitle"></h2>
-      <button class="cal-nav" id="calNext" aria-label="Next month">›</button>
-    </div>
+    <h2 class="cal-title">Calendar</h2>
     <div class="stats">
       <div class="stat"><b id="curStreak">0</b><span>day streak</span></div>
       <div class="stat"><b id="bestStreak">0</b><span>best streak</span></div>
     </div>
     <div class="dow" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
-    <div class="grid" id="calGrid"></div>
+    <div class="cal-scroll" id="calScroll"></div>
     <div class="legend"><span class="g">All habits done</span><span class="r">Missed</span></div>
     <button class="btn" id="calClose">Done</button>
   </div>
@@ -304,7 +299,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
   };
 
   // Calendar: green = every habit that existed that day was done, red = at least one missed.
-  var calScrim=document.getElementById('calScrim'),calView=null;
+  var calScrim=document.getElementById('calScrim');
   function dayStatus(k,todayK){
     if(k>todayK)return 'future';
     var n=0,ok=0;
@@ -329,13 +324,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     while(d>=parseKey(start)&&dayStatus(key(d),t)==='ok'){cur++;d=addDays(d,-1)}
     return {cur:cur,best:best};
   }
-  function renderCal(){
-    var now=new Date(),t=key(now),y=calView.getFullYear(),m=calView.getMonth();
-    document.getElementById('calTitle').textContent=calView.toLocaleDateString(undefined,{month:'long',year:'numeric'});
-    document.getElementById('calNext').disabled=(y===now.getFullYear()&&m===now.getMonth());
-    var sk=streaks();
-    document.getElementById('curStreak').textContent=sk.cur;
-    document.getElementById('bestStreak').textContent=sk.best;
+  function monthHTML(y,m,t){
     var first=new Date(y,m,1),days=new Date(y,m+1,0).getDate(),html='',i;
     for(i=0;i<first.getDay();i++)html+='<div class="cell blank"></div>';
     for(i=1;i<=days;i++){
@@ -345,25 +334,26 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
       var lab=d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+(st==='ok'?', all habits done':st==='miss'?', missed':st==='pending'?', in progress':'');
       html+='<div class="'+cls+'" aria-label="'+lab+'">'+i+'<i>'+mark+'</i></div>';
     }
-    document.getElementById('calGrid').innerHTML=html;
+    return '<section><h3 class="mhead">'+first.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</h3><div class="grid">'+html+'</div></section>';
   }
-  function shiftMonth(n){
-    var now=new Date(),next=new Date(calView.getFullYear(),calView.getMonth()+n,1);
-    if(next>new Date(now.getFullYear(),now.getMonth(),1))return;
-    calView=next;renderCal();
+  function renderCal(){
+    var now=new Date(),t=key(now),start=null;
+    habits.forEach(function(h){if(h.created&&(!start||h.created<start))start=h.created});
+    var s0=start?parseKey(start):now,y=s0.getFullYear(),m=s0.getMonth(),html='';
+    while(y<now.getFullYear()||(y===now.getFullYear()&&m<=now.getMonth())){
+      html+=monthHTML(y,m,t);
+      m++;if(m>11){m=0;y++}
+    }
+    var sk=streaks();
+    document.getElementById('curStreak').textContent=sk.cur;
+    document.getElementById('bestStreak').textContent=sk.best;
+    var sc=document.getElementById('calScroll');
+    sc.innerHTML=html;
+    sc.scrollTop=sc.scrollHeight;
   }
-  document.getElementById('calBtn').onclick=function(){var n=new Date();calView=new Date(n.getFullYear(),n.getMonth(),1);renderCal();calScrim.classList.add('open')};
+  document.getElementById('calBtn').onclick=function(){calScrim.classList.add('open');renderCal();document.getElementById('calScroll').scrollTop=document.getElementById('calScroll').scrollHeight};
   document.getElementById('calClose').onclick=function(){calScrim.classList.remove('open')};
   calScrim.addEventListener('click',function(e){if(e.target===calScrim)calScrim.classList.remove('open')});
-  document.getElementById('calPrev').onclick=function(){shiftMonth(-1)};
-  document.getElementById('calNext').onclick=function(){shiftMonth(1)};
-  var sx=null;
-  var calSheet=document.getElementById('calSheet');
-  calSheet.addEventListener('touchstart',function(e){sx=e.touches[0].clientX},{passive:true});
-  calSheet.addEventListener('touchend',function(e){
-    if(sx===null)return;var dx=e.changedTouches[0].clientX-sx;sx=null;
-    if(Math.abs(dx)>50)shiftMonth(dx>0?-1:1);
-  },{passive:true});
 
   // Refresh when the app returns to the foreground (e.g. after midnight).
   document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
