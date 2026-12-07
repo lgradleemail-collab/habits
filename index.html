@@ -47,14 +47,6 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .body{flex:1;min-width:0}
 .name{font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .habit.done .name{color:var(--muted)}
-.meta{display:flex;align-items:center;gap:10px;margin-top:6px}
-.streak{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.streak.hot{color:var(--accent);font-weight:600}
-.week{display:flex;gap:5px}
-.day{width:20px;height:20px;border-radius:6px;background:var(--line);font-size:9px;color:var(--muted);display:grid;place-items:center;text-transform:uppercase}
-.day.on{background:var(--accent);color:var(--accent-ink)}
-.day.today{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--muted)}
-.more{width:36px;height:44px;flex:none;color:var(--muted);font-size:22px;line-height:1}
 .empty{text-align:center;color:var(--muted);padding:48px 16px;line-height:1.5}
 .menu-btn{margin-left:auto;align-self:flex-start;width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .menu-btn:active{background:var(--line)}
@@ -88,6 +80,12 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .menu.open{display:flex}
 .menu button{height:46px;padding:0 14px;text-align:left;border-radius:10px;font-size:16px}
 .menu button:active{background:var(--bg)}
+.menu .sep{height:1px;background:var(--line);margin:4px 6px}
+.pick{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto}
+.pick button{min-height:50px;padding:0 16px;border-radius:12px;background:var(--bg);border:1px solid var(--line);text-align:left;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.pick[hidden]{display:none}
+.pick button:active{border-color:var(--accent)}
+.pick .none{color:var(--muted);padding:10px 2px}
 .hwrap{position:relative;margin-left:auto;align-self:flex-start}
 .hwrap .menu-btn{margin-left:0}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
@@ -117,6 +115,9 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
       <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
       <div class="menu" id="menu" role="menu">
         <button role="menuitem" id="mNew">New habit</button>
+        <button role="menuitem" id="mEdit">Edit habit</button>
+        <button role="menuitem" id="mDelete">Delete habit</button>
+        <div class="sep" role="separator"></div>
         <button role="menuitem" id="mBackup">Back up</button>
         <button role="menuitem" id="mRestore">Restore</button>
       </div>
@@ -146,11 +147,22 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     <h2 id="editTitle">New habit</h2>
     <input id="nameInput" type="text" maxlength="60" placeholder="e.g. Read 20 pages" autocomplete="off" required>
     <div class="row">
-      <button type="button" class="btn danger" id="delBtn" hidden>Delete</button>
       <button type="button" class="btn" id="cancelBtn">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>
+</div>
+
+<div class="scrim" id="pickScrim">
+  <div class="sheet">
+    <h2 id="pickTitle"></h2>
+    <p class="note" id="pickNote" hidden></p>
+    <div class="pick" id="pickList"></div>
+    <div class="row">
+      <button class="btn danger" id="pickConfirm" hidden>Delete</button>
+      <button class="btn" id="pickCancel">Cancel</button>
+    </div>
+  </div>
 </div>
 
 <div class="scrim" id="backupScrim">
@@ -194,13 +206,6 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
   function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
-  function streak(h){
-    var d=new Date();var n=0;
-    if(!h.done[key(d)])d=addDays(d,-1);
-    while(h.done[key(d)]){n++;d=addDays(d,-1)}
-    return n;
-  }
-
   function render(){
     var now=new Date(),today=key(now);
     var total=habits.length,done=habits.filter(function(h){return h.done[today]}).length;
@@ -212,15 +217,9 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     var list=document.getElementById('list');
     if(!total){list.innerHTML='<div class="empty">No habits yet.<br>Tap the ⋯ menu, then New habit.</div>';return}
     list.innerHTML=habits.map(function(h){
-      var s=streak(h),days='';
-      for(var i=6;i>=0;i--){
-        var d=addDays(now,-i),k=key(d);
-        days+='<button class="day'+(h.done[k]?' on':'')+(i===0?' today':'')+'" data-id="'+h.id+'" data-date="'+k+'" aria-label="'+d.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+(h.done[k]?', done':', not done')+'">'+DAY[d.getDay()]+'</button>';
-      }
       return '<div class="habit'+(h.done[today]?' done':'')+'">'+
         '<button class="check" data-id="'+h.id+'" data-date="'+today+'" aria-label="Mark '+esc(h.name)+' done today"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+
-        '<div class="body"><div class="name">'+esc(h.name)+'</div><div class="meta"><span class="streak'+(s>=3?' hot':'')+'">'+s+' day streak</span><div class="week">'+days+'</div></div></div>'+
-        '<button class="more" data-edit="'+h.id+'" aria-label="Edit '+esc(h.name)+'">⋯</button></div>';
+        '<div class="body"><div class="name">'+esc(h.name)+'</div></div></div>';
     }).join('');
   }
 
@@ -233,17 +232,15 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 
   document.getElementById('list').addEventListener('click',function(e){
     var t=e.target.closest('button');if(!t)return;
-    if(t.dataset.edit){openEdit(t.dataset.edit);return}
     if(t.dataset.id)toggle(t.dataset.id,t.dataset.date);
   });
 
-  var editScrim=document.getElementById('editScrim'),nameInput=document.getElementById('nameInput'),delBtn=document.getElementById('delBtn');
+  var editScrim=document.getElementById('editScrim'),nameInput=document.getElementById('nameInput');
   function openEdit(id){
     editingId=id||null;
     var h=id&&habits.find(function(x){return x.id===id});
     document.getElementById('editTitle').textContent=h?'Edit habit':'New habit';
     nameInput.value=h?h.name:'';
-    delBtn.hidden=!h;
     editScrim.classList.add('open');
     setTimeout(function(){nameInput.focus()},50);
   }
@@ -262,13 +259,34 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     else habits.push({id:uid(),name:name,done:{},created:key(new Date())});
     save();render();closeEdit();
   });
-  var armed=false;
-  delBtn.onclick=function(){
-    if(!armed){armed=true;delBtn.textContent='Tap again to delete';setTimeout(function(){armed=false;delBtn.textContent='Delete'},3000);return}
-    armed=false;delBtn.textContent='Delete';
-    habits=habits.filter(function(x){return x.id!==editingId});
-    save();render();closeEdit();
+  // Edit / Delete: first choose which habit, then act on it.
+  var pickScrim=document.getElementById('pickScrim'),pickList=document.getElementById('pickList'),pickTitle=document.getElementById('pickTitle'),pickNote=document.getElementById('pickNote'),pickConfirm=document.getElementById('pickConfirm'),pickMode=null,pickTarget=null;
+  function closePick(){pickScrim.classList.remove('open');pickTarget=null}
+  function openPick(mode){
+    setMenu(false);pickMode=mode;pickTarget=null;
+    pickTitle.textContent=mode==='edit'?'Edit which habit?':'Delete which habit?';
+    pickNote.hidden=true;pickConfirm.hidden=true;pickList.hidden=false;
+    pickList.innerHTML=habits.length?habits.map(function(h){return '<button data-id="'+h.id+'">'+esc(h.name)+'</button>'}).join(''):'<div class="none">No habits yet.</div>';
+    pickScrim.classList.add('open');
+  }
+  pickList.addEventListener('click',function(e){
+    var t=e.target.closest('button');if(!t)return;
+    var h=habits.find(function(x){return x.id===t.dataset.id});if(!h)return;
+    if(pickMode==='edit'){closePick();openEdit(h.id);return}
+    pickTarget=h.id;
+    pickTitle.textContent='Delete “'+h.name+'”?';
+    pickNote.textContent='This removes the habit and its history. It can\u2019t be undone.';
+    pickNote.hidden=false;pickList.hidden=true;pickConfirm.hidden=false;
+  });
+  pickConfirm.onclick=function(){
+    if(!pickTarget)return;
+    habits=habits.filter(function(x){return x.id!==pickTarget});
+    save();render();closePick();
   };
+  document.getElementById('pickCancel').onclick=closePick;
+  pickScrim.addEventListener('click',function(e){if(e.target===pickScrim)closePick()});
+  document.getElementById('mEdit').onclick=function(){openPick('edit')};
+  document.getElementById('mDelete').onclick=function(){openPick('delete')};
 
   var bScrim=document.getElementById('backupScrim'),bText=document.getElementById('backupText'),bMsg=document.getElementById('backupMsg');
   var copyBtn=document.getElementById('copyBtn'),restoreBtn=document.getElementById('restoreBtn');
