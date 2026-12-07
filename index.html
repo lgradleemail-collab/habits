@@ -38,13 +38,28 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .head-text h1{margin:0;font-size:24px;letter-spacing:-.02em;text-wrap:balance}
 .head-text p{margin:2px 0 0;color:var(--muted);font-size:14px}
 .list{display:flex;flex-direction:column;gap:10px}
-.habit{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px}
+.habit{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.hmain{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px}
 .check{width:44px;height:44px;flex:none;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;transition:background .15s,border-color .15s,transform .1s}
 .check:active{transform:scale(.92)}
 .check svg{width:22px;height:22px;stroke:var(--accent-ink);stroke-width:3.2;fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0}
 .habit.done .check{background:var(--accent);border-color:var(--accent)}
 .habit.done .check svg{opacity:1}
-.body{flex:1;min-width:0}
+.body{flex:1;min-width:0;text-align:left;align-self:stretch;display:flex;align-items:center}
+button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between}
+.chev{width:20px;height:20px;flex:none;stroke:var(--muted);stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.habit.open .chev{transform:rotate(180deg)}
+.steps{margin:0;padding:0 16px 14px 70px;list-style:disc inside;color:var(--ink);font-size:15px;line-height:1.45}
+.steps li{padding:5px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.steps li:first-child{border-top:0}
+.steps li::marker{color:var(--accent)}
+#editForm{max-height:92vh}
+.steprows{display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:40vh;padding:2px}
+.steprow{display:flex;gap:8px}
+.steprow input{flex:1;min-width:0}
+.steprow button{width:44px;flex:none;border-radius:12px;background:var(--bg);border:1px solid var(--line);color:var(--muted);font-size:20px;line-height:1}
+.lbl{font-size:13px;color:var(--muted);margin:2px 0 -4px}
+.btn.small{height:42px;flex:none}
 .name{font-size:17px;font-weight:600;overflow-wrap:anywhere}
 .habit.done .name{color:var(--muted)}
 .empty{text-align:center;color:var(--muted);padding:48px 16px;line-height:1.5}
@@ -145,7 +160,10 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 <div class="scrim" id="editScrim">
   <form class="sheet" id="editForm">
     <h2 id="editTitle">New habit</h2>
-    <input id="nameInput" type="text" maxlength="60" placeholder="e.g. Read 20 pages" autocomplete="off" required>
+    <input id="nameInput" type="text" maxlength="60" placeholder="e.g. Morning routine" autocomplete="off" required>
+    <div class="lbl">Steps (optional)</div>
+    <div class="steprows" id="stepRows"></div>
+    <button type="button" class="btn small" id="addStep">+ Add step</button>
     <div class="row">
       <button type="button" class="btn" id="cancelBtn">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
@@ -186,6 +204,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
   var habits=load();
   backfill();
   var editingId=null;
+  var expanded={};
 
   function load(){
     try{var r=localStorage.getItem(KEY);var d=r?JSON.parse(r):null;if(d&&Array.isArray(d.habits))return d.habits}catch(e){}
@@ -217,9 +236,14 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     var list=document.getElementById('list');
     if(!total){list.innerHTML='<div class="empty">No habits yet.<br>Tap the ⋯ menu, then New habit.</div>';return}
     list.innerHTML=habits.map(function(h){
-      return '<div class="habit'+(h.done[today]?' done':'')+'">'+
-        '<button class="check" data-id="'+h.id+'" data-date="'+today+'" aria-label="Mark '+esc(h.name)+' done today"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+
-        '<div class="body"><div class="name">'+esc(h.name)+'</div></div></div>';
+      var st=Array.isArray(h.steps)?h.steps:[],has=st.length>0,open=has&&expanded[h.id];
+      var name='<div class="name">'+esc(h.name)+'</div>';
+      var body=has
+        ?'<button class="body" data-toggle="'+h.id+'" aria-expanded="'+(open?'true':'false')+'">'+name+'<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
+        :'<div class="body">'+name+'</div>';
+      return '<div class="habit'+(h.done[today]?' done':'')+(open?' open':'')+'">'+
+        '<div class="hmain"><button class="check" data-id="'+h.id+'" data-date="'+today+'" aria-label="Mark '+esc(h.name)+' done today"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+body+'</div>'+
+        (open?'<ul class="steps">'+st.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+'</div>';
     }).join('');
   }
 
@@ -232,17 +256,30 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 
   document.getElementById('list').addEventListener('click',function(e){
     var t=e.target.closest('button');if(!t)return;
+    if(t.dataset.toggle){expanded[t.dataset.toggle]=!expanded[t.dataset.toggle];render();return}
     if(t.dataset.id)toggle(t.dataset.id,t.dataset.date);
   });
 
-  var editScrim=document.getElementById('editScrim'),nameInput=document.getElementById('nameInput');
+  var editScrim=document.getElementById('editScrim'),nameInput=document.getElementById('nameInput'),stepRows=document.getElementById('stepRows');
+  document.getElementById('addStep').onclick=function(){addStepRow('',true)};
   function openEdit(id){
     editingId=id||null;
     var h=id&&habits.find(function(x){return x.id===id});
     document.getElementById('editTitle').textContent=h?'Edit habit':'New habit';
     nameInput.value=h?h.name:'';
+    stepRows.innerHTML='';
+    (h&&Array.isArray(h.steps)?h.steps:[]).forEach(function(x){addStepRow(x)});
     editScrim.classList.add('open');
     setTimeout(function(){nameInput.focus()},50);
+  }
+  function addStepRow(val,focus){
+    var r=document.createElement('div');r.className='steprow';
+    var i=document.createElement('input');i.type='text';i.maxLength=80;i.placeholder='e.g. Brush teeth';i.value=val||'';i.autocomplete='off';i.setAttribute('aria-label','Step');
+    var x=document.createElement('button');x.type='button';x.textContent='\u00d7';x.setAttribute('aria-label','Remove step');
+    x.onclick=function(){r.remove()};
+    i.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addStepRow('',true)}});
+    r.appendChild(i);r.appendChild(x);stepRows.appendChild(r);
+    if(focus){i.focus();r.scrollIntoView({block:'nearest'})}
   }
   function closeEdit(){editScrim.classList.remove('open');nameInput.blur()}
   var menu=document.getElementById('menu'),menuBtn=document.getElementById('menuBtn');
@@ -255,8 +292,9 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
   document.getElementById('editForm').addEventListener('submit',function(e){
     e.preventDefault();
     var name=nameInput.value.trim();if(!name)return;
-    if(editingId){var h=habits.find(function(x){return x.id===editingId});if(h)h.name=name}
-    else habits.push({id:uid(),name:name,done:{},created:key(new Date())});
+    var steps=Array.prototype.map.call(stepRows.querySelectorAll('input'),function(i){return i.value.trim()}).filter(Boolean);
+    if(editingId){var h=habits.find(function(x){return x.id===editingId});if(h){h.name=name;h.steps=steps}}
+    else habits.push({id:uid(),name:name,done:{},created:key(new Date()),steps:steps});
     save();render();closeEdit();
   });
   // Edit / Delete: first choose which habit, then act on it.
@@ -312,7 +350,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
     try{
       var d=JSON.parse(bText.value);
       if(!d||!Array.isArray(d.habits))throw 0;
-      habits=d.habits.filter(function(h){return h&&h.id&&typeof h.name==='string'}).map(function(h){return {id:String(h.id),name:h.name,done:(h.done&&typeof h.done==='object')?h.done:{},created:typeof h.created==='string'?h.created:''}});
+      habits=d.habits.filter(function(h){return h&&h.id&&typeof h.name==='string'}).map(function(h){return {id:String(h.id),name:h.name,done:(h.done&&typeof h.done==='object')?h.done:{},created:typeof h.created==='string'?h.created:'',steps:Array.isArray(h.steps)?h.steps.filter(function(x){return typeof x==='string'&&x.trim()}).map(function(x){return x.trim()}):[]}});
       backfill();save();render();bMsg.textContent='Restored '+habits.length+' habits.';
     }catch(e){bMsg.textContent='That text is not a valid backup. Paste the full backup and try again.'}
   };
