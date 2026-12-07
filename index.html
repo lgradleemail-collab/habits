@@ -39,6 +39,10 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .head-text p{margin:2px 0 0;color:var(--muted);font-size:14px}
 .list{display:flex;flex-direction:column;gap:10px}
 .habit{background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.habit{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.reordering .steps{display:none}
+.reordering .habit.open .chev{transform:none}
+.habit.dragging{position:relative;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.28);transform-origin:center}
 .hmain{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px}
 .check{width:44px;height:44px;flex:none;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;transition:background .15s,border-color .15s,transform .1s}
 .check:active{transform:scale(.92)}
@@ -241,7 +245,7 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
       var body=has
         ?'<button class="body" data-toggle="'+h.id+'" aria-expanded="'+(open?'true':'false')+'">'+name+'<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'
         :'<div class="body">'+name+'</div>';
-      return '<div class="habit'+(h.done[today]?' done':'')+(open?' open':'')+'">'+
+      return '<div class="habit'+(h.done[today]?' done':'')+(open?' open':'')+'" data-hid="'+h.id+'">'+
         '<div class="hmain"><button class="check" data-id="'+h.id+'" data-date="'+today+'" aria-label="Mark '+esc(h.name)+' done today"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+body+'</div>'+
         (open?'<ul class="steps">'+st.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+'</div>';
     }).join('');
@@ -253,6 +257,68 @@ button.body{cursor:pointer;min-height:44px;gap:8px;justify-content:space-between
     save();render();
     if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
   }
+
+  // Long-press a habit, then drag it up or down to reorder.
+  (function(){
+    var listEl=document.getElementById('list');
+    var timer=null,sx=0,sy=0,drag=null,raf=0,lastY=0,block=false;
+    function cancelTimer(){clearTimeout(timer);timer=null}
+    listEl.addEventListener('touchstart',function(e){
+      cancelTimer();
+      if(e.touches.length!==1||drag)return;
+      var row=e.target.closest('.habit');
+      if(!row||e.target.closest('.check'))return;
+      sx=e.touches[0].clientX;sy=lastY=e.touches[0].clientY;
+      timer=setTimeout(function(){timer=null;startDrag(row)},380);
+    },{passive:true});
+    function startDrag(row){
+      // Hide open step lists with CSS only (no DOM removal/re-render), so the finger's touch target stays attached.
+      expanded={};listEl.classList.add('reordering');
+      var r=row.getBoundingClientRect();
+      drag={el:row,grab:lastY-r.top,h:r.height};
+      row.classList.add('dragging');
+      if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}
+      loop();
+    }
+    function place(){
+      var el=drag.el,kids=Array.prototype.filter.call(listEl.children,function(c){return c!==el});
+      el.style.transform='';
+      var nat=el.getBoundingClientRect().top;
+      var center=lastY-drag.grab+drag.h/2,before=null;
+      for(var i=0;i<kids.length;i++){var kr=kids[i].getBoundingClientRect();if(kr.top+kr.height/2>center){before=kids[i];break}}
+      if(before!==el.nextElementSibling&&!(before===null&&!el.nextElementSibling)){listEl.insertBefore(el,before);nat=el.getBoundingClientRect().top}
+      el.style.transform='translateY('+(lastY-drag.grab-nat)+'px) scale(1.02)';
+    }
+    function loop(){
+      if(!drag)return;
+      var edge=70,h=window.innerHeight;
+      if(lastY<edge)window.scrollBy(0,-Math.ceil((edge-lastY)/6));
+      else if(lastY>h-edge)window.scrollBy(0,Math.ceil((lastY-(h-edge))/6));
+      place();
+      raf=requestAnimationFrame(loop);
+    }
+    listEl.addEventListener('touchmove',function(e){
+      var t=e.touches[0];
+      if(timer){if(Math.abs(t.clientX-sx)>10||Math.abs(t.clientY-sy)>10)cancelTimer();return}
+      if(!drag)return;
+      lastY=t.clientY;
+      if(e.cancelable)e.preventDefault();
+    },{passive:false});
+    function endDrag(){
+      cancelTimer();
+      if(!drag)return;
+      cancelAnimationFrame(raf);
+      var order=Array.prototype.map.call(listEl.children,function(c){return c.dataset.hid});
+      drag=null;listEl.classList.remove('reordering');
+      habits=order.map(function(id){return habits.find(function(h){return h.id===id})}).filter(Boolean).concat(habits.filter(function(h){return order.indexOf(h.id)<0}));
+      save();render();
+      block=true;setTimeout(function(){block=false},350);
+    }
+    listEl.addEventListener('touchend',endDrag);
+    listEl.addEventListener('touchcancel',endDrag);
+    listEl.addEventListener('click',function(e){if(block){e.stopPropagation();e.preventDefault()}},true);
+    listEl.addEventListener('contextmenu',function(e){e.preventDefault()});
+  })();
 
   document.getElementById('list').addEventListener('click',function(e){
     var t=e.target.closest('button');if(!t)return;
