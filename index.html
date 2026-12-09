@@ -47,7 +47,10 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .streak .goal{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
 .streak .track{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
 .streak .fill{height:100%;border-radius:99px;background:var(--accent);transition:width .35s ease}
-.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;white-space:nowrap;opacity:0;pointer-events:none;z-index:4}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 10px);width:36px;height:36px;margin-left:-18px;border-radius:50%;background:var(--surface);border:1px solid var(--line);box-shadow:0 3px 12px rgba(0,0,0,.18);display:grid;place-items:center;opacity:0;pointer-events:none;z-index:4}
+.ptr svg{width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round}
+.ptr.spin svg{animation:ptrspin .7s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
 .streak .fact{margin:0;font-size:14px;line-height:1.4;color:var(--ink)}
 .list{display:flex;flex-direction:column;gap:10px}
 .habit{background:var(--surface);border:1px solid var(--line);border-radius:16px}
@@ -143,7 +146,7 @@ button.cell:active{transform:scale(.94)}
 </style>
 </head>
 <body>
-<div class="ptr" id="ptr" aria-hidden="true">Pull for a new fact</div>
+<div class="ptr" id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="40 17"/></svg></div>
 <div class="app">
   <div class="streak" id="streak"></div>
   <header>
@@ -748,49 +751,55 @@ button.cell:active{transform:scale(.94)}
   document.getElementById('dayClose').onclick=closeDay;
   dayScrim.addEventListener('click',function(e){if(e.target===dayScrim)closeDay()});
 
-  // Pull down from the top of the page to get a new fun fact for the same streak day.
+  // Pull down from the top of the page: a small spinner shows briefly, then the streak banner gets a new fun fact.
   (function(){
-    var ptr=document.getElementById('ptr'),appEl=document.querySelector('.app'),y0=null,pull=0,TH=44;
+    var ptr=document.getElementById('ptr'),spinner=ptr.querySelector('svg'),appEl=document.querySelector('.app'),y0=null,pull=0,busy=false,TH=44;
     function blocked(){return document.querySelector('.scrim.open')||document.querySelector('.menu.open')||document.getElementById('list').classList.contains('reordering')}
     function atTop(){return (window.pageYOffset||document.documentElement.scrollTop||0)<=0}
     function setPull(p){
-      appEl.style.transition='none';appEl.style.transform=p?'translateY('+p+'px)':'';
+      appEl.style.transition='none';appEl.style.transform=p?'translateY('+(p*0.6)+'px)':'';
       ptr.style.transition='none';ptr.style.opacity=Math.min(1,p/TH);
-      ptr.textContent=p>=TH?'Release for a new fact':'Pull for a new fact';
+      spinner.style.transform='rotate('+(p*8)+'deg)';
     }
-    function reset(){
+    function hide(){
       appEl.style.transition='transform .2s ease';appEl.style.transform='';
       ptr.style.transition='opacity .2s';ptr.style.opacity=0;pull=0;
     }
     document.addEventListener('touchstart',function(e){
       y0=null;
-      if(e.touches.length!==1||!streakCtx||blocked()||!atTop())return;
+      if(busy||e.touches.length!==1||!streakCtx||blocked()||!atTop())return;
       y0=e.touches[0].clientY;pull=0;
     },{passive:true});
     document.addEventListener('touchmove',function(e){
       if(y0===null)return;
-      if(blocked()){y0=null;reset();return}
+      if(blocked()){y0=null;hide();return}
       var dy=e.touches[0].clientY-y0;
       if(dy<=0){if(pull>0){pull=0;setPull(0)}return}
-      if(!atTop()){y0=null;reset();return}
+      if(!atTop()){y0=null;hide();return}
       pull=Math.min(80,dy*0.5);setPull(pull);
       if(e.cancelable)e.preventDefault();
     },{passive:false});
     function end(){
       if(y0===null)return;
       y0=null;
-      var go=pull>=TH;
-      reset();
-      if(go&&streakCtx){
-        pickFact(streakCtx.n,streakCtx.start,true);
-        renderStreak();
-        var f=document.querySelector('#streak .fact');
-        if(f){f.style.opacity=0;f.style.transition='none';setTimeout(function(){f.style.transition='opacity .35s';f.style.opacity=1},30)}
-        if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
-      }
+      if(pull<TH||!streakCtx){hide();return}
+      busy=true;
+      spinner.style.transform='';ptr.classList.add('spin');
+      appEl.style.transition='transform .2s ease';appEl.style.transform='translateY(26px)';
+      ptr.style.transition='opacity .1s';ptr.style.opacity=1;
+      setTimeout(function(){
+        if(streakCtx){
+          pickFact(streakCtx.n,streakCtx.start,true);
+          renderStreak();
+          var f=document.querySelector('#streak .fact');
+          if(f){f.style.transition='none';f.style.opacity=0;setTimeout(function(){f.style.transition='opacity .35s';f.style.opacity=1},30)}
+          if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
+        }
+        ptr.classList.remove('spin');hide();busy=false;
+      },650);
     }
     document.addEventListener('touchend',end);
-    document.addEventListener('touchcancel',function(){if(y0!==null){y0=null;reset()}});
+    document.addEventListener('touchcancel',function(){if(y0!==null){y0=null;hide()}});
   })();
 
   // Refresh when the app returns to the foreground (e.g. after midnight).
