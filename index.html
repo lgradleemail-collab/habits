@@ -47,6 +47,7 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .streak .goal{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
 .streak .track{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
 .streak .fill{height:100%;border-radius:99px;background:var(--accent);transition:width .35s ease}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;white-space:nowrap;opacity:0;pointer-events:none;z-index:4}
 .streak .fact{margin:0;font-size:14px;line-height:1.4;color:var(--ink)}
 .list{display:flex;flex-direction:column;gap:10px}
 .habit{background:var(--surface);border:1px solid var(--line);border-radius:16px}
@@ -142,6 +143,7 @@ button.cell:active{transform:scale(.94)}
 </style>
 </head>
 <body>
+<div class="ptr" id="ptr" aria-hidden="true">Pull for a new fact</div>
 <div class="app">
   <div class="streak" id="streak"></div>
   <header>
@@ -424,31 +426,34 @@ button.cell:active{transform:scale(.94)}
   };
   function factPool(n){return (CURATED[n]||[]).concat(MORE[n]||[],DUR[n]||[],numberFacts(n),TEMPLATES.map(function(f){return f(n)}))}
   function hashStr(x){var h=0;for(var i=0;i<x.length;i++)h=(h*31+x.charCodeAt(i))>>>0;return h}
-  function pickFact(n,startKey){
+  function pickFact(n,startKey,reroll){
     var pool=factPool(n),st;
     try{st=JSON.parse(localStorage.getItem(FACT_KEY))||{}}catch(e){st={}}
     st.assign=st.assign||{};st.used=st.used||{};
     var ak=n+'|'+startKey,idx=st.assign[ak];
-    if(typeof idx!=='number'||idx>=pool.length){
-      var used=(st.used[n]||[]).filter(function(i){return i<pool.length}),c=[],i;
-      for(i=0;i<pool.length;i++)if(used.indexOf(i)<0)c.push(i);
-      if(!c.length){used=[];for(i=0;i<pool.length;i++)c.push(i)}
-      idx=c[hashStr(ak)%c.length];
-      used.push(idx);st.used[n]=used;st.assign[ak]=idx;
+    if(reroll||typeof idx!=='number'||idx>=pool.length){
+      var used=(st.used[n]||[]).filter(function(i){return i<pool.length}),c=[],i,cur=(typeof idx==='number'&&idx<pool.length)?idx:-1;
+      for(i=0;i<pool.length;i++)if(used.indexOf(i)<0&&i!==cur)c.push(i);
+      if(!c.length){used=cur>=0?[cur]:[];for(i=0;i<pool.length;i++)if(i!==cur)c.push(i)}
+      idx=reroll?c[Math.floor(Math.random()*c.length)]:c[hashStr(ak)%c.length];
+      if(used.indexOf(idx)<0)used.push(idx);st.used[n]=used;st.assign[ak]=idx;
       var keys=Object.keys(st.assign);if(keys.length>400)keys.slice(0,keys.length-400).forEach(function(k){delete st.assign[k]});
       try{localStorage.setItem(FACT_KEY,JSON.stringify(st))}catch(e){}
     }
     return pool[idx];
   }
+  var streakCtx=null;
   function renderStreak(){
     var el=document.getElementById('streak');
     if(!habits.length){el.hidden=true;return}
     el.hidden=false;
     var now=new Date(),t=key(now),cur=streaks().cur,todayDone=dayStatus(t,t)==='ok';
+    streakCtx=null;
     var fact='Finish every habit today to start a new streak.',last=0,next=null,i;
     if(cur){
       var endD=todayDone?now:addDays(now,-1);
-      fact=pickFact(cur,key(addDays(endD,-(cur-1))));
+      streakCtx={n:cur,start:key(addDays(endD,-(cur-1)))};
+      fact=pickFact(streakCtx.n,streakCtx.start);
     }
     for(i=0;i<GOALS.length;i++){if(cur>=GOALS[i])last=GOALS[i];else{next=GOALS[i];break}}
     if(next===null){last=Math.floor(cur/365)*365;next=last+365}
@@ -742,6 +747,51 @@ button.cell:active{transform:scale(.94)}
   function closeDay(){dayScrim.classList.remove('open')}
   document.getElementById('dayClose').onclick=closeDay;
   dayScrim.addEventListener('click',function(e){if(e.target===dayScrim)closeDay()});
+
+  // Pull down from the top of the page to get a new fun fact for the same streak day.
+  (function(){
+    var ptr=document.getElementById('ptr'),appEl=document.querySelector('.app'),y0=null,pull=0,TH=44;
+    function blocked(){return document.querySelector('.scrim.open')||document.querySelector('.menu.open')||document.getElementById('list').classList.contains('reordering')}
+    function atTop(){return (window.pageYOffset||document.documentElement.scrollTop||0)<=0}
+    function setPull(p){
+      appEl.style.transition='none';appEl.style.transform=p?'translateY('+p+'px)':'';
+      ptr.style.transition='none';ptr.style.opacity=Math.min(1,p/TH);
+      ptr.textContent=p>=TH?'Release for a new fact':'Pull for a new fact';
+    }
+    function reset(){
+      appEl.style.transition='transform .2s ease';appEl.style.transform='';
+      ptr.style.transition='opacity .2s';ptr.style.opacity=0;pull=0;
+    }
+    document.addEventListener('touchstart',function(e){
+      y0=null;
+      if(e.touches.length!==1||!streakCtx||blocked()||!atTop())return;
+      y0=e.touches[0].clientY;pull=0;
+    },{passive:true});
+    document.addEventListener('touchmove',function(e){
+      if(y0===null)return;
+      if(blocked()){y0=null;reset();return}
+      var dy=e.touches[0].clientY-y0;
+      if(dy<=0){if(pull>0){pull=0;setPull(0)}return}
+      if(!atTop()){y0=null;reset();return}
+      pull=Math.min(80,dy*0.5);setPull(pull);
+      if(e.cancelable)e.preventDefault();
+    },{passive:false});
+    function end(){
+      if(y0===null)return;
+      y0=null;
+      var go=pull>=TH;
+      reset();
+      if(go&&streakCtx){
+        pickFact(streakCtx.n,streakCtx.start,true);
+        renderStreak();
+        var f=document.querySelector('#streak .fact');
+        if(f){f.style.opacity=0;f.style.transition='none';setTimeout(function(){f.style.transition='opacity .35s';f.style.opacity=1},30)}
+        if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
+      }
+    }
+    document.addEventListener('touchend',end);
+    document.addEventListener('touchcancel',function(){if(y0!==null){y0=null;reset()}});
+  })();
 
   // Refresh when the app returns to the foreground (e.g. after midnight).
   document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
