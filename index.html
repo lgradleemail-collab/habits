@@ -38,6 +38,16 @@ header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:17px;font-variant-numeric:tabular-nums}
 .head-text h1{margin:0;font-size:24px;letter-spacing:-.02em;text-wrap:balance}
 .head-text p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.streak{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:18px;display:flex;flex-direction:column;gap:10px}
+.streak .top{display:flex;align-items:center;gap:12px}
+.streak .flame{width:34px;height:34px;flex:none;fill:var(--accent)}
+.streak .flame.off{fill:var(--line)}
+.streak .num{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.streak .unit{font-size:13px;color:var(--muted);margin-top:2px}
+.streak .goal{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
+.streak .track{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.streak .fill{height:100%;border-radius:99px;background:var(--accent);transition:width .35s ease}
+.streak .fact{margin:0;font-size:14px;line-height:1.4;color:var(--ink)}
 .list{display:flex;flex-direction:column;gap:10px}
 .habit{background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .habit{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -133,6 +143,7 @@ button.cell:active{transform:scale(.94)}
 </head>
 <body>
 <div class="app">
+  <div class="streak" id="streak"></div>
   <header>
     <div class="ring" aria-hidden="true">
       <svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="30"/><circle class="bar" id="bar" cx="36" cy="36" r="30" stroke-dasharray="188.5" stroke-dashoffset="188.5"/></svg>
@@ -255,6 +266,7 @@ button.cell:active{transform:scale(.94)}
     document.getElementById('bar').style.strokeDashoffset=188.5*(1-(total?done/total:0));
     document.getElementById('title').textContent=now.toLocaleDateString(undefined,{weekday:'long'});
     document.getElementById('sub').textContent=total?(done===total?'All done for today':done+' of '+total+' done · '+now.toLocaleDateString(undefined,{month:'short',day:'numeric'})):now.toLocaleDateString(undefined,{month:'long',day:'numeric'});
+    renderStreak();
     var list=document.getElementById('list');
     if(!total){list.innerHTML='<div class="empty">No habits yet.<br>Tap the ⋯ menu, then New habit.</div>';return}
     list.innerHTML=habits.map(function(h){
@@ -267,6 +279,183 @@ button.cell:active{transform:scale(.94)}
         '<div class="hmain"><button class="check" data-id="'+h.id+'" data-date="'+today+'" aria-label="Mark '+esc(h.name)+' done today"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>'+body+'</div>'+
         (open?'<ul class="steps">'+st.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':'')+'</div>';
     }).join('');
+  }
+
+
+  // Streak banner: current streak, progress to the next milestone, and a fun fact that is different every time.
+  var GOALS=[1,3,7,14,21,30,50,66,75,100,150,183,200,300,365];
+  var FACT_KEY='habit-facts-v1';
+  var CURATED={
+    1:['Day one is the hardest part. Every streak, even a 365-day one, starts here.','Every long streak begins with a day exactly like this one.','The word “habit” comes from the Latin habere, meaning “to have” or “to hold”.'],
+    2:['Day two is where many new routines quietly fall apart. Yours didn’t.','Two in a row. A pattern is officially forming.'],
+    3:['Three days in. The first few days are usually the hardest, and you’re past them.','Three days: that’s a real run, not a fluke.'],
+    7:['A week has seven days thanks to the ancient Babylonians, who tracked seven bright objects in the sky: the Sun, the Moon and five planets.','The week is one of the few units of time not based on the Sun, the Moon or the Earth’s orbit. It’s a human invention.','Seven days is roughly a quarter of the Moon’s phase cycle.','The Romans spread the seven-day week across Europe and named the days after the Sun, the Moon and the planets.'],
+    14:['“Fortnight” is a squashed version of the Old English for “fourteen nights”.','Two weeks is about as long as the Moon takes to go from new to full.'],
+    21:['The “21 days to build a habit” idea comes from a 1960 book by surgeon Maxwell Maltz, who noticed patients took about 21 days to get used to a new appearance.','A UCL study of 96 people found a new habit took 66 days on average to feel automatic, with a range from 18 to 254 days.'],
+    28:['28 days is four full weeks, just over a day short of the Moon’s 29.5-day phase cycle.'],
+    30:['30 days is roughly one full cycle of the Moon’s phases (29.5 days).','April, June, September and November are the months that have 30 days.'],
+    40:['“Quarantine” comes from the Italian quaranta giorni, meaning “forty days”.'],
+    50:['“Pentecost” comes from the Greek for “fiftieth”.'],
+    66:['66 days is the average a UCL study found for a new habit to start feeling automatic.'],
+    75:['75 days is the length of the popular “75 Hard” fitness challenge.'],
+    90:['90 days is about one season; Earth travels roughly a quarter of its orbit in that time.'],
+    100:['100 days: you’re over a quarter of the way around the Sun since you started (about 27% of one orbit).','“Century” comes from the Latin centum, meaning “hundred”.'],
+    183:['Half a year. Earth is now about halfway around the Sun.'],
+    365:['A full year. Earth has completed one lap of roughly 940 million km around the Sun.']
+  };
+  function fmt(n){return Math.round(n).toLocaleString()}
+  function days(n){return n+(n===1?' day':' days')}
+  var TEMPLATES=[
+    function(n){return 'Your heart has beaten roughly '+fmt(n*100000)+' times in '+days(n)+'.'},
+    function(n){return 'In '+days(n)+', Earth has carried you about '+(Math.round(n*2.57*10)/10).toLocaleString()+' million km along its orbit around the Sun.'},
+    function(n){return 'Our solar system travels around the Milky Way at about 230 km/s. In '+days(n)+' that’s roughly '+(Math.round(n*19.9*10)/10).toLocaleString()+' million km.'},
+    function(n){return days(n)+' is '+fmt(n*24)+' hours, enough for about '+fmt(n*12)+' feature-length films.'},
+    function(n){return 'You’ve taken roughly '+fmt(n*20000)+' breaths during these '+days(n)+'.'},
+    function(n){var mm=n*0.35;return 'Hair grows about 0.35 mm a day, so yours has grown about '+(mm<10?(Math.round(mm*10)/10)+' mm':(Math.round(mm)/10)+' cm')+' since this streak began.'},
+    function(n){return 'Fingernails grow about 0.1 mm a day, so yours have grown about '+(Math.round(n)/10)+' mm during this streak.'},
+    function(n){var l=n/27.32;return 'The Moon takes about 27.3 days to orbit Earth. It has completed '+(l<1?Math.round(l*100)+'% of a lap':(Math.round(l*10)/10)+' laps')+' since you started.'},
+    function(n){return 'At 8 hours of sleep a night, about '+fmt(n*16)+' of your '+fmt(n*24)+' streak hours were spent awake and getting things done.'},
+    function(n){return 'In '+days(n)+', a beam of light travels about '+(Math.round(n*25.9*10)/10).toLocaleString()+' billion km.'},
+    function(n){return days(n)+' is '+fmt(n*86400)+' seconds, and you showed up for every day of them.'}
+  ];
+  // More hand-written facts for notable day counts (added on top of CURATED).
+  var MORE={
+    4:['Four is the only number in English with as many letters as its value: f-o-u-r.'],
+    6:['6 is the smallest “perfect number”: its divisors 1, 2 and 3 add up to 6.'],
+    8:['Octopuses have eight arms, and “octo” is the Greek and Latin word for eight.'],
+    9:['Folklore says cats have nine lives.'],
+    10:['The French Republican calendar of the 1790s used ten-day weeks called décades.'],
+    11:['In 1752 Britain switched to the Gregorian calendar and skipped 11 days: September 2 was followed by September 14.'],
+    12:['Twelve divides evenly by 1, 2, 3, 4 and 6, which is one reason clocks and months come in twelves.'],
+    13:['A baker’s dozen is 13.'],
+    15:['In tennis, the first point of a game is called 15.'],
+    17:['Some cicadas spend 13 or 17 years underground before emerging, both prime numbers.'],
+    20:['A “score” is 20, so “four score and seven” means 87.'],
+    24:['A day is 24 hours long, but Earth actually spins once in about 23 hours 56 minutes relative to the stars.'],
+    29:['February has 29 days only in leap years.'],
+    30:['In bond math, the “30/360” day-count convention treats every month as 30 days and every year as 360 days.'],
+    31:['Seven months of the year have 31 days.'],
+    32:['Water freezes at 32 degrees Fahrenheit.'],
+    42:['In Douglas Adams’ “The Hitchhiker’s Guide to the Galaxy”, 42 is the answer to life, the universe and everything.'],
+    52:['A year has 52 weeks plus one extra day (two in a leap year).'],
+    60:['The Babylonians counted in base 60, which is why we have 60 seconds in a minute and 60 minutes in an hour.'],
+    64:['A chessboard has 64 squares.'],
+    72:['The “Rule of 72”: divide 72 by an annual return to estimate how many years it takes money to double.'],
+    88:['A standard piano has 88 keys.'],
+    91:['A quarter of a year is about 91 days.'],
+    128:['128 is two to the seventh power, and standard ASCII has 128 characters.'],
+    144:['A gross is 144, a dozen dozens.'],
+    168:['There are 168 hours in a week.'],
+    180:['The angles of any triangle add up to 180 degrees.'],
+    206:['An adult human skeleton has 206 bones.'],
+    212:['Water boils at 212 degrees Fahrenheit at sea level.'],
+    252:['The US stock market has about 252 trading days in a typical year.'],
+    256:['One byte can hold 256 different values.'],
+    360:['A circle has 360 degrees, possibly inherited from the Babylonians’ base-60 counting and a roughly 360-day year.'],
+    365:['Earth’s orbit actually takes about 365.2422 days, which is why we need leap years.'],
+    366:['A leap year has 366 days.'],
+    400:['The Gregorian calendar repeats every 400 years, which is exactly 146,097 days or 20,871 weeks.'],
+    512:['512 is two to the ninth power, a size you’ll see all over computing.'],
+    1000:['“Kilo” comes from the Greek chilioi, meaning a thousand. And 1,000 days is about 2.7 years.']
+  };
+  function roman(n){var r='',m=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];m.forEach(function(p){while(n>=p[0]){r+=p[1];n-=p[0]}});return r}
+  function primeFactors(n){var f=[],d=2;while(d*d<=n){while(n%d===0){f.push(d);n/=d}d++}if(n>1)f.push(n);return f}
+  // Number trivia computed from the day count itself, so it is true for every number.
+  function numberFacts(n){
+    var out=[],pf=primeFactors(n),isPrime=n>1&&pf.length===1,r;
+    if(n>=7){var w=Math.floor(n/7),d=n%7;out.push(days(n)+' is '+(d?w+(w===1?' week':' weeks')+' and '+days(d):(w===1?'exactly 1 week':'exactly '+w+' weeks'))+'.')}
+    if(n>=30)out.push(days(n)+' is about '+(Math.round(n/30.44*10)/10)+' months.');
+    if(n<4000)out.push('In Roman numerals, '+n+' is '+roman(n)+'.');
+    out.push('In binary, '+n+' is '+n.toString(2)+', and in hexadecimal it’s '+n.toString(16).toUpperCase()+'.');
+    if(isPrime)out.push(n+' is a prime number: nothing but 1 and itself divides it evenly.');
+    else if(n>1){
+      var dc=0;for(var i=1;i<=n;i++)if(n%i===0)dc++;
+      out.push(n+' = '+pf.join(' × ')+', and it has '+dc+' divisors in all.');
+    }
+    r=Math.round(Math.sqrt(n));if(n>1&&r*r===n)out.push(n+' is a perfect square: '+r+' × '+r+'.');
+    r=Math.round(Math.cbrt(n));if(n>1&&r*r*r===n)out.push(n+' is a perfect cube: '+r+' × '+r+' × '+r+'.');
+    r=(Math.sqrt(8*n+1)-1)/2;if(n>2&&r===Math.floor(r))out.push(n+' is a triangular number: 1 + 2 + 3 + … + '+r+' = '+n+'.');
+    var a=1,b=2;while(b<n){var c=a+b;a=b;b=c}if(n>3&&(n===b||n===a))out.push(n+' is a Fibonacci number, where each number is the sum of the two before it.');
+    if(n>2&&(n&(n-1))===0)out.push(n+' is a power of two: 2 to the power of '+Math.round(Math.log2(n))+'.');
+    if(n>10&&String(n)===String(n).split('').reverse().join(''))out.push(n+' is a palindrome: it reads the same forwards and backwards.');
+    if([6,28,496,8128].indexOf(n)>=0)out.push(n+' is a perfect number: its proper divisors add up to itself.');
+    return out;
+  }
+  var DUR={
+    8:['Apollo 11 took about 8 days from launch to splashdown.','Hanukkah lasts eight days.'],
+    9:['A novena is nine days of prayer in the Catholic tradition.'],
+    12:['The “Twelve Days of Christmas” run from Christmas Day until the eve of Epiphany.'],
+    16:['Hamsters can be pregnant for as little as 16 days.'],
+    17:['The 2022 Winter Olympics in Beijing lasted 17 days.'],
+    20:['Mice are pregnant for only about 20 days.'],
+    21:['A chicken egg hatches after about 21 days of incubation.'],
+    23:['The Tour de France lasts about 23 days and covers 21 stages.'],
+    28:['Duck eggs take about 28 days to hatch.'],
+    29:['Ramadan lasts 29 or 30 days, depending on the moon.'],
+    31:['Rabbits are pregnant for about 31 days.'],
+    40:['In the Bible’s flood story, it rains for forty days and forty nights.','Lent is forty days long, not counting Sundays.'],
+    45:['Big investment managers report their holdings to the SEC on Form 13F within 45 days of each quarter’s end.'],
+    46:['Lent lasts 46 days if you count the Sundays.'],
+    60:['Large public companies must file their annual 10-K report within 60 days of their fiscal year-end.'],
+    63:['Dogs are pregnant for about 63 days.'],
+    65:['Cats are pregnant for about 65 days.'],
+    72:['In 1889 and 1890, journalist Nellie Bly circled the globe in 72 days.'],
+    75:['Mid-sized “accelerated filer” companies have 75 days after year-end to file their 10-K.'],
+    80:['In Jules Verne’s 1872 novel, Phileas Fogg goes Around the World in Eighty Days.'],
+    88:['Mercury orbits the Sun in just 88 Earth days, the shortest year of any planet.'],
+    90:['Smaller public companies have 90 days after year-end to file their 10-K.'],
+    91:['A 13-week Treasury bill matures in 91 days.'],
+    111:['Napoleon’s return to power in 1815, called the Hundred Days, actually lasted about 111 days.'],
+    182:['A 26-week Treasury bill matures in 182 days.'],
+    183:['Many countries treat 183 days as the line for becoming a tax resident.'],
+    203:['NASA’s Perseverance rover took about 203 days to reach Mars.'],
+    225:['Venus orbits the Sun in about 225 Earth days.'],
+    254:['NASA’s Curiosity rover took about 254 days to reach Mars.'],
+    280:['A human pregnancy lasts about 280 days, or 40 weeks.'],
+    283:['Cows are pregnant for about 283 days.'],
+    340:['Astronaut Scott Kelly spent 340 days in a row on the International Space Station in 2015 and 2016.','Horses are pregnant for about 340 days.'],
+    364:['A 52-week Treasury bill matures in 364 days.'],
+    371:['NASA astronaut Frank Rubio spent 371 days on the International Space Station, then a US record.'],
+    437:['Cosmonaut Valeri Polyakov spent about 437 days on the Mir space station, still the longest single spaceflight.'],
+    450:['Giraffes are pregnant for about 15 months, or roughly 450 days.'],
+    650:['Elephants are pregnant for about 22 months, roughly 650 days, the longest of any land mammal.'],
+    687:['A year on Mars lasts about 687 Earth days.'],
+    872:['The Siege of Leningrad lasted about 872 days.']
+  };
+  function factPool(n){return (CURATED[n]||[]).concat(MORE[n]||[],DUR[n]||[],numberFacts(n),TEMPLATES.map(function(f){return f(n)}))}
+  function hashStr(x){var h=0;for(var i=0;i<x.length;i++)h=(h*31+x.charCodeAt(i))>>>0;return h}
+  function pickFact(n,startKey){
+    var pool=factPool(n),st;
+    try{st=JSON.parse(localStorage.getItem(FACT_KEY))||{}}catch(e){st={}}
+    st.assign=st.assign||{};st.used=st.used||{};
+    var ak=n+'|'+startKey,idx=st.assign[ak];
+    if(typeof idx!=='number'||idx>=pool.length){
+      var used=(st.used[n]||[]).filter(function(i){return i<pool.length}),c=[],i;
+      for(i=0;i<pool.length;i++)if(used.indexOf(i)<0)c.push(i);
+      if(!c.length){used=[];for(i=0;i<pool.length;i++)c.push(i)}
+      idx=c[hashStr(ak)%c.length];
+      used.push(idx);st.used[n]=used;st.assign[ak]=idx;
+      var keys=Object.keys(st.assign);if(keys.length>400)keys.slice(0,keys.length-400).forEach(function(k){delete st.assign[k]});
+      try{localStorage.setItem(FACT_KEY,JSON.stringify(st))}catch(e){}
+    }
+    return pool[idx];
+  }
+  function renderStreak(){
+    var el=document.getElementById('streak');
+    if(!habits.length){el.hidden=true;return}
+    el.hidden=false;
+    var now=new Date(),t=key(now),cur=streaks().cur,todayDone=dayStatus(t,t)==='ok';
+    var fact='Finish every habit today to start a new streak.',last=0,next=null,i;
+    if(cur){
+      var endD=todayDone?now:addDays(now,-1);
+      fact=pickFact(cur,key(addDays(endD,-(cur-1))));
+    }
+    for(i=0;i<GOALS.length;i++){if(cur>=GOALS[i])last=GOALS[i];else{next=GOALS[i];break}}
+    if(next===null){last=Math.floor(cur/365)*365;next=last+365}
+    var pct=Math.round((cur-last)/(next-last)*100);
+    var goal=!cur?'Next goal: 1 day':(next-cur)+' to go until '+next;
+    var sub=cur?(todayDone?'day streak':'day streak · finish today for '+(cur+1)):'day streak';
+    el.innerHTML='<div class="top"><svg class="flame'+(cur?'':' off')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.6 3.2-1.2 4.9-2.8 6.6C7.6 10.2 6 12 6 14.8 6 18.2 8.7 21 12 21s6-2.8 6-6.2c0-2-.9-3.6-2-4.8-.3 1.2-.9 2-1.8 2.4.5-3.4-.4-7.4-2.2-10.4z"/></svg><div><div class="num">'+cur+'</div><div class="unit">'+sub+'</div></div><div class="goal">'+goal+'</div></div><div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><div class="fill" style="width:'+pct+'%"></div></div><p class="fact">'+fact+'</p>';
   }
 
   function toggle(id,date){
